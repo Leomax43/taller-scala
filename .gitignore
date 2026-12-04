@@ -1,0 +1,11 @@
+# Carpetas generadas por Scala CLI y Metals
+.bsp/
+.metals/
+.scala-build/
+.bloop/
+.vscode/
+
+# Archivos compilados y logs
+*.class
+*.log
+target/
