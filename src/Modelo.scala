@@ -55,18 +55,27 @@ object LectorCsv:
       case Nil =>
         Left("error: el contenido csv esta vacio")
       case cabecera :: cuerpo =>
-        val columnas = cabecera.split(",").map(_.trim).toList
-        val filas_resultado = cuerpo.zipWithIndex.foldLeft[Either[String, List[Fila]]](Right(Nil)) {
-          case (Left(err), _) => Left(err)
-          case (Right(acumulado), (linea, indice)) =>
-            val valores = linea.split(",", -1).map(_.trim).toList
-            if valores.length != columnas.length then
-              Left(s"error: la fila ${indice + 2} tiene ${valores.length} columnas y se esperaban ${columnas.length}")
-            else
-              val mapa = columnas.zip(valores).toMap
-              Right(acumulado :+ Fila(mapa))
-        }
-        filas_resultado.map(filas => Tabla(columnas, filas))
+        val columnas = cabecera.split(",", -1).map(_.trim).toList
+        if columnas.exists(_.isEmpty) then
+          Left("error: hay columnas sin nombre en la cabecera")
+        else if columnas.distinct.length != columnas.length then
+          Left("error: hay columnas repetidas en la cabecera")
+        else
+          leer_filas(columnas, cuerpo)
+
+  // Lee las filas despues de la cabecera, revisando que cada una tenga todas las columnas
+  private def leer_filas(columnas: List[String], cuerpo: List[String]): Either[String, Tabla] =
+    val filas_resultado = cuerpo.zipWithIndex.foldLeft[Either[String, List[Fila]]](Right(Nil)) {
+      case (Left(err), _) => Left(err)
+      case (Right(acumulado), (linea, indice)) =>
+        val valores = linea.split(",", -1).map(_.trim).toList
+        if valores.length != columnas.length then
+          Left(s"error: la fila ${indice + 2} tiene ${valores.length} columnas y se esperaban ${columnas.length}")
+        else
+          val mapa = columnas.zip(valores).toMap
+          Right(acumulado :+ Fila(mapa))
+    }
+    filas_resultado.map(filas => Tabla(columnas, filas))
 
   def desde_archivo(ruta: String): Either[String, Tabla] =
     Using(Source.fromFile(ruta, "UTF-8"))(_.mkString)

@@ -62,13 +62,30 @@ object DslCsv:
     def analizar_condicion: Either[String, Condicion] =
       ParserCondicion.analizar(texto)
 
+  // Junta todas las columnas que aparecen en una condicion
+  private def columnas_usadas(condicion: Condicion): List[String] =
+    condicion match
+      case Condicion.Igual(col, _)      => List(col)
+      case Condicion.Distinto(col, _)   => List(col)
+      case Condicion.Mayor(col, _)      => List(col)
+      case Condicion.Menor(col, _)      => List(col)
+      case Condicion.MayorIgual(col, _) => List(col)
+      case Condicion.MenorIgual(col, _) => List(col)
+      case Condicion.Y(izq, der)        => columnas_usadas(izq) ++ columnas_usadas(der)
+      case Condicion.O(izq, der)        => columnas_usadas(izq) ++ columnas_usadas(der)
+
   extension (tabla: Tabla)
     def filtrar(regla: String): Either[String, Tabla] =
-      ParserCondicion.analizar(regla).map(cond => filtrar_cond(cond))
+      ParserCondicion.analizar(regla).flatMap(cond => filtrar_cond(cond))
 
-    def filtrar_cond(condicion: Condicion): Tabla =
-      val nuevas_filas = tabla.filas.filter(f => EvaluadorCondicion.cumple(f, condicion))
-      tabla.copy(filas = nuevas_filas)
+    // Antes una columna mal escrita dejaba la tabla vacia sin avisar, ahora es un error
+    def filtrar_cond(condicion: Condicion): Either[String, Tabla] =
+      val faltantes = columnas_usadas(condicion).distinct.filterNot(tabla.columnas.contains)
+      if faltantes.nonEmpty then
+        Left(s"error: columnas inexistentes en la condicion: ${faltantes.mkString(", ")}")
+      else
+        val nuevas_filas = tabla.filas.filter(f => EvaluadorCondicion.cumple(f, condicion))
+        Right(tabla.copy(filas = nuevas_filas))
 
     def transformar(columna: String)(funcion: Double => Double): Either[String, Tabla] =
       if !tabla.columnas.contains(columna) then
@@ -103,7 +120,7 @@ object DslCsv:
       resultado.flatMap(_.filtrar(regla))
 
     def filtrar_cond(condicion: Condicion): Either[String, Tabla] =
-      resultado.map(_.filtrar_cond(condicion))
+      resultado.flatMap(_.filtrar_cond(condicion))
 
     def transformar(columna: String)(funcion: Double => Double): Either[String, Tabla] =
       resultado.flatMap(_.transformar(columna)(funcion))

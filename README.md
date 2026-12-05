@@ -9,9 +9,11 @@ Implementa un Lenguaje de Dominio Específico (DSL) fluido para leer archivos CS
 * **AST y Evaluación de Tablas:** Modelo inmutable (`Tabla`, `Fila`, `Condicion`, `Valor`) con manejo controlado de errores mediante `Either[String, Tabla]`, evitando excepciones no controladas en tiempo de ejecución.
 * **Métodos de Extensión (`extension`) y Pipeline Fluido:** Interfaz sintáctica que permite encadenar `.leer_csv`, `.filtrar`, `.transformar` y `.seleccionar` directamente desde un `String` o sobre resultados `Either`.
 * **Operadores Infijos sobre el AST:** Construcción directa de reglas compuestas usando `y` / `o` sobre nodos `Condicion`.
+* **Sobrecarga de Operadores (`col`):** Las condiciones también se pueden escribir como código Scala, por ejemplo `col("edad") > 18 && col("ciudad") === "La Serena"`. Generan el mismo AST que el parser.
+* **Type Classes para Operadores Seguros (`Numerico`, `ValorCsv`):** `>`, `<`, `>=` y `<=` solo aceptan `Int` o `Double`, y `===` / `=!=` aceptan además `String`. Algo como `col("ciudad") > "A"` no compila.
 * **Type Class Contravariante (`Formateable[-A]`):** Renderizado seguro en tiempo de compilación (`given` / `using`) para imprimir tablas alineadas, árboles AST y mensajes de error.
-* **Metaprogramación Ligera (`inline`):** Validación en tiempo de compilación (`cargar_csv_seguro`) que impide compilar si se entrega una ruta de archivo vacía.
-* **Pruebas Unitarias (`MUnit`):** Suite de 12 pruebas que verifican parseo de CSV, precedencia lógica, transformaciones con precisión decimal (`BigDecimal`), selección de columnas, Type Classes y casos de error.
+* **Metaprogramación Ligera (`inline` y macro):** Validación en tiempo de compilación (`cargar_csv_seguro`) que impide compilar si se entrega una ruta de archivo vacía, y una macro en `col("...")` que revisa el nombre de la columna con la misma regla del parser.
+* **Pruebas Unitarias (`MUnit`):** 24 pruebas que verifican parseo de CSV, precedencia lógica, transformaciones con precisión decimal (`BigDecimal`), selección de columnas, Type Classes, operadores, equivalencia entre parser y operadores, errores de compilación (`compileErrors`) y casos de error (por ejemplo, filtrar por una columna que no existe).
 
 ## Gramática de Condiciones (BNF)
 
@@ -31,16 +33,19 @@ Implementa un Lenguaje de Dominio Específico (DSL) fluido para leer archivos CS
 
 ```text
 taller-scala/
-├── project.scala              # Configuración de Scala 3 y dependencias
+├── project.scala              # Configuración de Scala 3.3.9 y dependencias
 ├── datos.csv                  # Archivo de datos de prueba
 ├── README.md                  # Documentación del repositorio
 ├── src/
 │   ├── Modelo.scala           # Estructuras Tabla/Fila, AST Condicion, Evaluador y LectorCsv
 │   ├── ParserCondicion.scala  # Parser Combinator con RegexParsers
 │   ├── DslCsv.scala           # Métodos de extensión, Type Class Formateable e inline
+│   ├── Operadores.scala       # col(...), operadores sobrecargados y Type Classes Numerico / ValorCsv
+│   ├── Macros.scala           # Macro que valida nombres de columna al compilar
 │   └── Main.scala             # Demostración ejecutable del prototipo
 └── test/
-    └── Pruebas.test.scala     # Suite de pruebas unitarias (MUnit)
+    ├── Pruebas.test.scala     # Pruebas del pipeline y del parser (MUnit)
+    └── Operadores.test.scala  # Pruebas de operadores, macro y errores de compilación
 ```
 
 ## Requisitos previos
@@ -71,6 +76,7 @@ Desde la carpeta raíz del repositorio:
 
 ```scala
 import DslCsv.*
+import Operadores.*
 
 // 1. Pipeline completo: leer, filtrar, transformar y seleccionar
 val resultado = "datos.csv"
@@ -88,7 +94,13 @@ val regla = Condicion.MayorIgual("sueldo", 900000) y
 val filtrado = "datos.csv".leer_csv.filtrar_cond(regla)
 println(filtrado.renderizar)
 
-// 3. Carga validada en tiempo de compilación (inline)
+// 3. Condiciones con operadores sobrecargados (import Operadores.*)
+val con_operadores = "datos.csv"
+  .leer_csv
+  .filtrar_cond(col("edad") > 18 && col("ciudad") === "La Serena")
+println(con_operadores.renderizar)
+
+// 4. Carga validada en tiempo de compilación (inline)
 val menores = cargar_csv_seguro("datos.csv").filtrar("edad < 18")
 println(menores.renderizar)
 ```
