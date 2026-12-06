@@ -100,3 +100,13 @@ class PruebasOperadores extends munit.FunSuite:
     assertEquals("a,a\n1,2".parsear_csv, Left("error: hay columnas repetidas en la cabecera"))
     assertEquals("a,,c\n1,2,3".parsear_csv, Left("error: hay columnas sin nombre en la cabecera"))
   }
+
+  test("macro: identificadores que empiezan con y/o son validos en col(...)") {
+    assertEquals(col("origen") === "Chile", Condicion.Igual("origen", Valor.Texto("Chile")))
+    assertEquals(col("year") > 2020, Condicion.Mayor("year", 2020.0))
+  }
+
+  test("operadores sobrecargados con numeros negativos y decimales") {
+    assertEquals(col("saldo") < -50, Condicion.Menor("saldo", -50.0))
+    assertEquals(col("sueldo") >= 100.5, Condicion.MayorIgual("sueldo", 100.5))
+  }
