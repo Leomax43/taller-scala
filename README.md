@@ -11,9 +11,10 @@ Implementa un Lenguaje de Dominio Específico (DSL) fluido para leer archivos CS
 * **Operadores Infijos sobre el AST:** Construcción directa de reglas compuestas usando `y` / `o` sobre nodos `Condicion`.
 * **Sobrecarga de Operadores (`col`):** Las condiciones también se pueden escribir como código Scala, por ejemplo `col("edad") > 18 && col("ciudad") === "La Serena"`. Generan el mismo AST que el parser.
 * **Type Classes para Operadores Seguros (`Numerico`, `ValorCsv`):** `>`, `<`, `>=` y `<=` solo aceptan `Int` o `Double`, y `===` / `=!=` aceptan además `String`. Algo como `col("ciudad") > "A"` no compila.
-* **Type Class Contravariante (`Formateable[-A]`):** Renderizado seguro en tiempo de compilación (`given` / `using`) para imprimir tablas alineadas, árboles AST y mensajes de error.
-* **Metaprogramación Ligera (`inline` y macro):** Validación en tiempo de compilación (`cargar_csv_seguro`) que impide compilar si se entrega una ruta de archivo vacía, y una macro en `col("...")` que revisa el nombre de la columna con la misma regla del parser.
-* **Pruebas Unitarias (`MUnit`):** 24 pruebas que verifican parseo de CSV, precedencia lógica, transformaciones con precisión decimal (`BigDecimal`), selección de columnas, Type Classes, operadores, equivalencia entre parser y operadores, errores de compilación (`compileErrors`) y casos de error (por ejemplo, filtrar por una columna que no existe).
+* **Type Class Contravariante (`Formateable[-A]`):** Renderizado seguro en tiempo de compilación (`given` / `using` con `@implicitNotFound`) para imprimir tablas alineadas, árboles AST y mensajes de error.
+* **Metaprogramación Ligera (`inline` y macro):** Validación en tiempo de compilación (`cargar_csv_seguro`) que impide compilar si se entrega una ruta vacía o en blanco, y una macro en `col("...")` que revisa el nombre de la columna con la misma regla del parser.
+* **Pruebas Unitarias (`MUnit`):** 32 pruebas (18 en `Pruebas.test.scala` y 14 en `Operadores.test.scala`) que verifican parseo de CSV, precedencia lógica, transformaciones con precisión decimal (`BigDecimal`) y protección contra `NaN`/infinito, selección de columnas, Type Classes, operadores, equivalencia entre parser y operadores, errores de compilación (`compileErrors`) y casos límite.
+* **Benchmark Reproducible (`bench/Benchmark.scala`):** Medición con *warm-up* JVM de construcción de AST (100.000 iteraciones), evaluación del pipeline sobre 1.000 / 10.000 / 100.000 filas y comparativa contra Scala tradicional sobre `List[Map[String, String]]`.
 
 ## Gramática de Condiciones (BNF)
 
@@ -43,8 +44,10 @@ taller-scala/
 │   ├── Operadores.scala       # col(...), operadores sobrecargados y Type Classes Numerico / ValorCsv
 │   ├── Macros.scala           # Macro que valida nombres de columna al compilar
 │   └── Main.scala             # Demostración ejecutable del prototipo
+├── bench/
+│   └── Benchmark.scala        # Benchmark reproducible (AST, pipeline y Scala tradicional)
 └── test/
-    ├── Pruebas.test.scala     # Pruebas del pipeline y del parser (MUnit)
+    ├── Pruebas.test.scala     # Pruebas del pipeline, parser, Formateable e inline (MUnit)
     └── Operadores.test.scala  # Pruebas de operadores, macro y errores de compilación
 ```
 
@@ -52,6 +55,7 @@ taller-scala/
 
 * **Java JDK 17** o superior.
 * **Scala CLI** (instalable vía Coursier o `winget install virtuslab.scalacli`).
+* El proyecto fija automáticamente **Scala 3.3.9**, `scala-parser-combinators 2.5.0` y `MUnit 1.3.6` mediante directivas en `project.scala`.
 
 ## Cómo ejecutar el proyecto
 
@@ -62,14 +66,19 @@ Desde la carpeta raíz del repositorio:
    scala-cli compile .
    ```
 
-2. **Ejecutar la demostración principal:**
+2. **Ejecutar la demostración principal (`Main` / `iniciar`):**
    ```bash
    scala-cli run .
    ```
 
-3. **Ejecutar la suite de pruebas unitarias:**
+3. **Ejecutar la suite de pruebas unitarias (32 pruebas MUnit):**
    ```bash
    scala-cli test .
+   ```
+
+4. **Ejecutar el benchmark reproducible de rendimiento:**
+   ```bash
+   scala-cli run . --main-class benchmark
    ```
 
 ## Ejemplos de uso del DSL
@@ -110,6 +119,5 @@ println(menores.renderizar)
 * **Asignatura:** Lenguajes de Programación — 2° Semestre 2026
 * **Docente:** Prof. Paul Leger | **Ayudante:** Monserratt Aravena
 * **Integrantes:**
-  * [Nombre Integrante 1]
-  * [Nombre Integrante 2]
+  * Danilo Lucero Rivera
   * Maximiliano Pastén Nayem
