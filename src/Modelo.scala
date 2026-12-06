@@ -73,9 +73,9 @@ object LectorCsv:
           Left(s"error: la fila ${indice + 2} tiene ${valores.length} columnas y se esperaban ${columnas.length}")
         else
           val mapa = columnas.zip(valores).toMap
-          Right(acumulado :+ Fila(mapa))
+          Right(Fila(mapa) :: acumulado)
     }
-    filas_resultado.map(filas => Tabla(columnas, filas))
+    filas_resultado.map(filas => Tabla(columnas, filas.reverse))
 
   def desde_archivo(ruta: String): Either[String, Tabla] =
     Using(Source.fromFile(ruta, "UTF-8"))(_.mkString)

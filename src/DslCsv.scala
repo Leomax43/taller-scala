@@ -1,7 +1,9 @@
-import scala.compiletime.error
-import java.util.Locale
+import scala.annotation.implicitNotFound
+import scala.compiletime.{constValue, error}
+import scala.compiletime.ops.string.Matches
 
 // 1. Type Class contravariante para formateo seguro (Seccion 6)
+@implicitNotFound("error: no existe un Formateable definido para el tipo ${A}")
 trait Formateable[-A]:
   def formatear(valor: A): String
 
@@ -43,10 +45,15 @@ object Formateable:
 
 // 2. Metodos de extension y DSL fluido
 object DslCsv:
-  private def formatear_numero(valor: Double): String =
-    val redondeado = BigDecimal(valor).setScale(2, BigDecimal.RoundingMode.HALF_UP)
-    if redondeado.isWhole then redondeado.toBigInt.toString
-    else redondeado.toString
+  private def formatear_numero(valor: Double, columna: String): Either[String, String] =
+    if valor.isNaN || valor.isInfinite then
+      Left(s"error: resultado numerico invalido ($valor) en columna '$columna'")
+    else
+      val redondeado = BigDecimal(valor).setScale(2, BigDecimal.RoundingMode.HALF_UP)
+      val texto =
+        if redondeado.isWhole then redondeado.toBigInt.toString
+        else redondeado.toString
+      Right(texto)
 
   extension [A](valor: A)
     def renderizar(using f: Formateable[A]): String =
@@ -99,20 +106,24 @@ object DslCsv:
                 val crudo = fila.columna(columna).getOrElse("")
                 Left(s"error: valor no numerico '$crudo' en columna '$columna'")
               case Some(num) =>
-                val nuevo_texto = formatear_numero(funcion(num))
-                val nuevos_datos = fila.datos.updated(columna, nuevo_texto)
-                Right(acumulado :+ Fila(nuevos_datos))
+                formatear_numero(funcion(num), columna).map { nuevo_texto =>
+                  val nuevos_datos = fila.datos.updated(columna, nuevo_texto)
+                  Fila(nuevos_datos) :: acumulado
+                }
         }
-        filas_actualizadas.map(filas => tabla.copy(filas = filas))
+        filas_actualizadas.map(filas => tabla.copy(filas = filas.reverse))
 
     def seleccionar(columnas_elegidas: String*): Either[String, Tabla] =
-      val faltantes = columnas_elegidas.filterNot(tabla.columnas.contains)
-      if faltantes.nonEmpty then
-        Left(s"error: columnas inexistentes: ${faltantes.mkString(", ")}")
+      if columnas_elegidas.isEmpty then
+        Left("error: debe seleccionar al menos una columna")
       else
-        val lista_cols = columnas_elegidas.toList
-        val nuevas_filas = tabla.filas.map(f => Fila(lista_cols.map(c => c -> f.datos(c)).toMap))
-        Right(Tabla(lista_cols, nuevas_filas))
+        val faltantes = columnas_elegidas.filterNot(tabla.columnas.contains)
+        if faltantes.nonEmpty then
+          Left(s"error: columnas inexistentes: ${faltantes.mkString(", ")}")
+        else
+          val lista_cols = columnas_elegidas.toList
+          val nuevas_filas = tabla.filas.map(f => Fila(lista_cols.map(c => c -> f.datos(c)).toMap))
+          Right(Tabla(lista_cols, nuevas_filas))
 
   // Encadenamiento fluido sobre Either[String, Tabla]
   extension (resultado: Either[String, Tabla])
@@ -135,7 +146,13 @@ object DslCsv:
 
   // 3. Metaprogramacion ligera en tiempo de compilacion (inline)
   inline def cargar_csv_seguro(inline ruta: String): Either[String, Tabla] =
-    inline if ruta == "" then
-      error("error de compilacion: la ruta del archivo csv no puede estar vacia")
-    else
-      LectorCsv.desde_archivo(ruta)
+    inline ruta match
+      case "" =>
+        error("error de compilacion: la ruta del archivo csv no puede estar vacia")
+      case r: (String & Singleton) =>
+        inline if constValue[Matches[r.type, "\\s+"]] then
+          error("error de compilacion: la ruta del archivo csv no puede estar en blanco")
+        else
+          LectorCsv.desde_archivo(ruta)
+      case _ =>
+        error("error de compilacion: la ruta del archivo csv debe ser un texto fijo")
