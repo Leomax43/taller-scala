@@ -121,3 +121,4 @@ println(menores.renderizar)
 * **Integrantes:**
   * Danilo Lucero Rivera
   * Maximiliano Pastén Nayem
+  * Luis Suarez Torres
